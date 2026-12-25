@@ -59,25 +59,27 @@ A full-stack project/task tracking app (Spring Boot backend + React frontend) bu
 - A custom `AuthenticationEntryPoint` returns 401 for missing/invalid/expired tokens, keeping 403 reserved for "authenticated but not permitted" — the frontend uses this distinction to redirect to login only on true auth failures
 - Authorization rules:
   - Teams: any authenticated user can create a team and becomes its first member; only members can view its member list, add members, or list its projects
-  - Projects: only members of a project's team can create, update, or delete it. Moving a project to another team requires membership in both
+  - Projects: only members of a project's team can create, read, update, or delete it, and `GET /api/projects` returns only projects from the caller's teams. Moving a project to another team requires membership in both
   - Tasks: only members of the project's team can create, read, update, or delete its tasks, and `GET /api/tasks` returns only tasks from the caller's teams
+  - Task assignees must be members of the project's team
   - Tasks with no project are accessible only to an `ADMIN`
+  - Users: only the account owner or an `ADMIN` can update or delete an account, and only an `ADMIN` can call `POST /api/users` (sign-up uses `/api/auth/register`)
 - Role changes take effect immediately
 
 **Frontend**
 - Login/signup with JWT persisted in `localStorage`
 - Team list: create a team, view its members, add members
 - Per-team project list with project creation
-- Per-project backlog view: create tasks with an assignee picker, view tasks, change status via a status dropdown
+- Per-project backlog view: create tasks with an assignee picker limited to the project's team, view tasks, change status via a status dropdown
 - Automatic logout/redirect on a 401 from any API call
 
 **Data & testing**
 - Schema is owned by Flyway migrations (`src/main/resources/db/migration`)
 - Hibernate runs with `ddl-auto=validate` — it checks entities against the Flyway-built schema rather than generating it
-- 69 automated tests, all self-contained with no manual DB setup:
-  - 34 service-layer unit tests
+- 86 automated tests, all self-contained with no manual DB setup:
+  - 41 service-layer unit tests
   - 34 `@WebMvcTest` controller-slice tests
-  - 1 Testcontainers integration test that boots the full app against a real MySQL and runs the Flyway migrations
+  - 11 Testcontainers integration tests that boot the full app against a real MySQL and run the Flyway migrations, including end-to-end checks of the access rules with real JWTs
 - GitHub Actions runs the full suite on every pull request to `main` and every push to `main` or `deployment`; Render deploys only after the checks pass
 
 ## Running locally
@@ -111,6 +113,4 @@ Requires Docker to be running and a `JWT_SECRET` environment variable, but no lo
 
 ## Roadmap
 
-- Apply the team membership check to `GET /api/projects` and `GET /api/projects/{id}`, which currently return projects to any authenticated user
-- Restrict `/api/users` write endpoints to the account owner or an `ADMIN`
-- Add tests for the team endpoints
+- Replace the full user list in the "Add member" picker with an invite by email, so `GET /api/users` no longer exposes every account to signed-in users

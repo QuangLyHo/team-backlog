@@ -68,6 +68,7 @@ function App() {
 
       <CreateTaskForm
         token={token}
+        teamId={selectedTeam.id}
         projectId={selectedProject.id}
         onCreated={() => setRefreshKey((k) => k + 1)}
         onAuthError={handleAuthError}

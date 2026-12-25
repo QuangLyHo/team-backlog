@@ -4,6 +4,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.security.core.Authentication;
@@ -73,7 +74,7 @@ public class TaskService {
         task.setTitle(request.title());
         task.setStatus(request.status());
         task.setProject(project);
-        task.setAssignees(resolveAssignees(request.assigneeIds()));
+        task.setAssignees(resolveAssignees(request.assigneeIds(), project));
 
         return TaskResponse.from(taskRepository.save(task));
     }
@@ -89,7 +90,7 @@ public class TaskService {
             existingTask.setStatus(request.status());
 
             existingTask.setProject(newProject);
-            existingTask.setAssignees(resolveAssignees(request.assigneeIds()));
+            existingTask.setAssignees(resolveAssignees(request.assigneeIds(), newProject));
 
             return TaskResponse.from(taskRepository.save(existingTask));
         });
@@ -126,12 +127,24 @@ public class TaskService {
                 .orElseThrow(() -> new IllegalArgumentException("Project not found: " + projectId));
     }
 
-    private Set<User> resolveAssignees(Set<Long> assigneeIds) {
+    private Set<User> resolveAssignees(Set<Long> assigneeIds, Project project) {
         if (assigneeIds == null || assigneeIds.isEmpty()) {
             return new HashSet<>();
         }
 
-        return new HashSet<>(userRepository.findAllById(assigneeIds));
+        if (project == null) {
+            return new HashSet<>(userRepository.findAllById(assigneeIds));
+        }
+
+        Set<User> assignees = project.getTeam().getMembers().stream()
+                .filter(member -> assigneeIds.contains(member.getId()))
+                .collect(Collectors.toSet());
+
+        if (assignees.size() != assigneeIds.size()) {
+            throw new IllegalArgumentException("Assignees must be members of the project's team");
+        }
+
+        return assignees;
     }
 
     private void checkTaskAccess(Task task) {

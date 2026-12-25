@@ -1,8 +1,10 @@
 package com.example.database_normalization.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -20,11 +22,13 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 
 import com.example.database_normalization.dto.ProjectRequest;
 import com.example.database_normalization.dto.ProjectResponse;
 import com.example.database_normalization.entity.Project;
 import com.example.database_normalization.entity.Team;
+import com.example.database_normalization.entity.User;
 import com.example.database_normalization.repository.ProjectRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -40,7 +44,8 @@ public class ProjectServiceTest {
     public ProjectService projectService;
 
     @Test
-    void getAllProjects_delegatesToRepositoryAndReturnsResult() {
+    void getAllProjects_delegatesToTeamScopedRepositoryAndReturnsResult() {
+        User currentUser = new User();
         Project project = new Project();
         project.setId(1L);
         project.setName("Mobile App v1");
@@ -49,13 +54,15 @@ public class ProjectServiceTest {
         Pageable pageable = PageRequest.of(0, 10);
         Page<Project> projectPage = new PageImpl<>(List.of(project), pageable, 1);
 
-        when(projectRepository.findAll(pageable)).thenReturn(projectPage);
+        when(teamService.getCurrentUser()).thenReturn(currentUser);
+        when(projectRepository.findByTeam_MembersContaining(currentUser, pageable)).thenReturn(projectPage);
 
         Page<ProjectResponse> result = projectService.getAllProjects(pageable);
 
         assertThat(result.getContent()).hasSize(1);
         assertThat(result.getContent().get(0).name()).isEqualTo("Mobile App v1");
-        verify(projectRepository).findAll(pageable);
+        verify(projectRepository).findByTeam_MembersContaining(currentUser, pageable);
+        verify(projectRepository, never()).findAll(any(Pageable.class));
     }
 
     @Test
@@ -72,6 +79,21 @@ public class ProjectServiceTest {
         assertThat(result).isPresent();
         assertThat(result.get().name()).isEqualTo("new project");
         verify(projectRepository).findById(1L);
+    }
+
+    @Test
+    void getProjectById_whenUserIsNotTeamMember_throwsAccessDeniedException() {
+        Team team = new Team("Engineering");
+        Project project = new Project();
+        project.setId(1L);
+        project.setTeam(team);
+
+        when(projectRepository.findById(1L)).thenReturn(Optional.of(project));
+        doThrow(new AccessDeniedException("You are not a member of this team"))
+                .when(teamService).checkMembership(team);
+
+        assertThatThrownBy(() -> projectService.getProjectById(1L))
+                .isInstanceOf(AccessDeniedException.class);
     }
 
     @Test

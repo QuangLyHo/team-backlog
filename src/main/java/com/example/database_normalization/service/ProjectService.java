@@ -24,7 +24,7 @@ public class ProjectService {
     }
 
     public Page<ProjectResponse> getAllProjects(Pageable pageable) {
-        return projectRepository.findAll(pageable)
+        return projectRepository.findByTeam_MembersContaining(teamService.getCurrentUser(), pageable)
                 .map(ProjectResponse::from);
     }
 
@@ -37,7 +37,11 @@ public class ProjectService {
     }
 
     public Optional<ProjectResponse> getProjectById(Long id) {
-        return projectRepository.findById(id).map(ProjectResponse::from);
+        return projectRepository.findById(id).map(project -> {
+            teamService.checkMembership(project.getTeam());
+
+            return ProjectResponse.from(project);
+        });
     }
 
     public ProjectResponse createProject(ProjectRequest request) {

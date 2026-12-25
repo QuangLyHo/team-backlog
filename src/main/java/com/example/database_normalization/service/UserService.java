@@ -4,6 +4,9 @@ import java.util.Optional;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 import com.example.database_normalization.dto.UserRequest;
@@ -30,6 +33,8 @@ public class UserService {
     }
 
     public UserResponse createUser(UserRequest request) {
+        checkAdmin();
+
         User user = new User();
 
         user.setEmail(request.email());
@@ -40,6 +45,8 @@ public class UserService {
     }
 
     public Optional<UserResponse> updateUser(Long id, UserRequest request) {
+        checkOwnerOrAdmin(id);
+
         return userRepository.findById(id).map(existingUser -> {
             existingUser.setEmail(request.email());
             existingUser.setFirstName(request.firstName());
@@ -50,11 +57,38 @@ public class UserService {
     }
 
     public boolean deleteUser(Long id) {
+        checkOwnerOrAdmin(id);
+
         if (!userRepository.existsById(id)) {
             return false;
         }
 
         userRepository.deleteById(id);
         return true;
+    }
+
+    private void checkAdmin() {
+        if (!isCurrentUserAdmin()) {
+            throw new AccessDeniedException("Only an admin can do this");
+        }
+    }
+
+    private void checkOwnerOrAdmin(Long userId) {
+        if (isCurrentUserAdmin()) {
+            return;
+        }
+
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        User currentUser = userRepository.findByEmail(email);
+
+        if (currentUser == null || !currentUser.getId().equals(userId)) {
+            throw new AccessDeniedException("You can only change your own account");
+        }
+    }
+
+    private boolean isCurrentUserAdmin() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"));
     }
 }

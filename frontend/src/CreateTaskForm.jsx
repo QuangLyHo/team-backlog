@@ -1,8 +1,8 @@
 import { useState, useEffect } from "react";
-import { createTask, getUsers } from "./api";
+import { createTask, getTeamMembers } from "./api";
 import AssigneePicker from "./AssigneePicker";
 
-export default function CreateTaskForm({ token, projectId, onCreated, onAuthError }) {
+export default function CreateTaskForm({ token, teamId, projectId, onCreated, onAuthError }) {
   const [title, setTitle] = useState("");
   const [status, setStatus] = useState("todo");
   const [assigneeIds, setAssigneeIds] = useState([]);
@@ -11,8 +11,8 @@ export default function CreateTaskForm({ token, projectId, onCreated, onAuthErro
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    getUsers(token)
-      .then((page) => setUsers(page.content))
+    getTeamMembers(teamId, token)
+      .then(setUsers)
       .catch((err) => {
         if (err.status === 401) {
           onAuthError();
@@ -20,7 +20,7 @@ export default function CreateTaskForm({ token, projectId, onCreated, onAuthErro
           setError(err.message);
         }
       });
-  }, [token]);
+  }, [token, teamId]);
 
   async function handleSubmit(e) {
     e.preventDefault();
