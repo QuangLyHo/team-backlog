@@ -343,4 +343,46 @@ public class TaskServiceTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Project not found");
     }
+
+    @Test
+    void createTask_withTeamMemberAssignee_assignsThem() {
+        User member = new User("member@example.com", "Member", "Test");
+        member.setId(5L);
+        Project project = projectWithTeamMember(member);
+
+        when(projectRepository.findById(1L)).thenReturn(Optional.of(project));
+        when(taskRepository.save(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        TaskResponse result = taskService.createTask(new TaskRequest("New Task", TaskStatus.todo, 1L, Set.of(5L)));
+
+        assertThat(result.assignees()).hasSize(1);
+    }
+
+    @Test
+    void createTask_withAssigneeOutsideTeam_throwsIllegalArgumentException() {
+        User member = new User("member@example.com", "Member", "Test");
+        member.setId(5L);
+        Project project = projectWithTeamMember(member);
+
+        when(projectRepository.findById(1L)).thenReturn(Optional.of(project));
+
+        TaskRequest request = new TaskRequest("New Task", TaskStatus.todo, 1L, Set.of(5L, 6L));
+
+        assertThatThrownBy(() -> taskService.createTask(request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("members of the project's team");
+
+        verify(taskRepository, never()).save(any());
+    }
+
+    private Project projectWithTeamMember(User member) {
+        Team team = new Team("Platform");
+        team.getMembers().add(member);
+
+        Project project = new Project();
+        project.setId(1L);
+        project.setTeam(team);
+
+        return project;
+    }
 }

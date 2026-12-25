@@ -1,6 +1,7 @@
 package com.example.database_normalization.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -9,6 +10,8 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Optional;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -17,6 +20,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import com.example.database_normalization.dto.UserRequest;
 import com.example.database_normalization.dto.UserResponse;
@@ -31,6 +38,16 @@ public class UserServiceTest {
 
     @InjectMocks
     public UserService userService;
+
+    @BeforeEach
+    void authenticateAsAdmin() {
+        authenticateAs("admin@example.com", "ROLE_ADMIN");
+    }
+
+    @AfterEach
+    void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
+    }
 
     @Test
     void getAllUsers_delegatesToRepositoryAndReturnsResult() {
@@ -131,5 +148,66 @@ public class UserServiceTest {
 
         assertThat(result).isFalse();
         verify(userRepository, never()).deleteById(any());
+    }
+
+    @Test
+    void updateUser_whenUserUpdatesOwnAccount_succeeds() {
+        User self = authenticateAsRegularUser(1L);
+        UserRequest request = new UserRequest("member@example.com", "newFirst", "newLast");
+
+        when(userRepository.findById(1L)).thenReturn(Optional.of(self));
+        when(userRepository.save(self)).thenReturn(self);
+
+        Optional<UserResponse> result = userService.updateUser(1L, request);
+
+        assertThat(result).isPresent();
+        assertThat(result.get().firstName()).isEqualTo("newFirst");
+    }
+
+    @Test
+    void updateUser_whenUserIsNotOwnerOrAdmin_throwsAccessDeniedException() {
+        authenticateAsRegularUser(1L);
+        UserRequest request = new UserRequest("hijacked@example.com", "first", "last");
+
+        assertThatThrownBy(() -> userService.updateUser(2L, request))
+                .isInstanceOf(AccessDeniedException.class);
+
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void deleteUser_whenUserIsNotOwnerOrAdmin_throwsAccessDeniedException() {
+        authenticateAsRegularUser(1L);
+
+        assertThatThrownBy(() -> userService.deleteUser(2L))
+                .isInstanceOf(AccessDeniedException.class);
+
+        verify(userRepository, never()).deleteById(any());
+    }
+
+    @Test
+    void createUser_whenUserIsNotAdmin_throwsAccessDeniedException() {
+        authenticateAs("member@example.com", "ROLE_USER");
+        UserRequest request = new UserRequest("new@example.com", "first", "last");
+
+        assertThatThrownBy(() -> userService.createUser(request))
+                .isInstanceOf(AccessDeniedException.class);
+
+        verify(userRepository, never()).save(any());
+    }
+
+    private User authenticateAsRegularUser(Long id) {
+        User user = new User("member@example.com", "Member", "Test");
+        user.setId(id);
+
+        authenticateAs(user.getEmail(), "ROLE_USER");
+        when(userRepository.findByEmail(user.getEmail())).thenReturn(user);
+
+        return user;
+    }
+
+    private void authenticateAs(String email, String role) {
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                email, null, List.of(new SimpleGrantedAuthority(role))));
     }
 }
