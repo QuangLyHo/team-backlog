@@ -1,6 +1,6 @@
 # Team Backlog
 
-A full-stack project/task tracking app (Spring Boot backend + React frontend) built while learning Java, Spring Boot, MySQL, DBeaver, and Docker — supports projects, a per-project backlog of tasks, assignees, status workflow, JWT auth, and role-based access control.
+A full-stack project/task tracking app (Spring Boot backend + React frontend) built while learning Java, Spring Boot, MySQL, DBeaver, and Docker — supports teams, team-scoped projects, a per-project backlog of tasks, assignees, a status workflow, and JWT auth.
 
 ## Live
 
@@ -35,15 +35,18 @@ The backend runs on Render's free tier, which spins down after ~15 minutes of in
 ## Current state
 
 **Domain model**
-- `User`, `Task`, `Project` entities
+- `User`, `Team`, `Project`, `Task` entities
+- `Team` ↔ `User` many-to-many (`team_members` join table)
+- `Project` → `Team` many-to-one (every project belongs to a team)
 - `Task` ↔ `User` many-to-many (`task_assignees` join table)
 - `Task` → `Project` many-to-one
 - `TaskStatus` enum (todo / in_progress / done), `Role` enum (USER / ADMIN)
 
 **API**
 - Full CRUD for `/api/tasks`, `/api/users`, `/api/projects`, plus `GET /api/projects/{id}/tasks`
+- Teams: `GET`/`POST /api/teams`, `GET`/`POST /api/teams/{id}/members`, and `GET /api/teams/{id}/projects`
 - `PATCH /api/tasks/{id}/status` for status-only updates, separate from the full `PUT` update
-- Pagination and sorting on all list endpoints, plus status filtering on `GET /api/tasks`
+- Pagination and sorting on the main list endpoints (tasks, projects, a team's projects, users), plus status filtering on `GET /api/tasks`
 - Request/response DTOs at the API boundary
 - Bean Validation on all inputs, with a global exception handler producing consistent JSON error responses
 - Interactive docs at `/swagger-ui/index.html`
@@ -53,21 +56,27 @@ The backend runs on Render's free tier, which spins down after ~15 minutes of in
 - Every other endpoint requires a valid `Authorization: Bearer <token>` header
 - A custom `AuthenticationEntryPoint` returns 401 for missing/invalid/expired tokens, keeping 403 reserved for "authenticated but not permitted" — the frontend uses this distinction to redirect to login only on true auth failures
 - Authorization rules:
-  - Projects: only `ADMIN` can create/update/delete; any authenticated user can read
-  - Tasks: only a task's assignees (or an `ADMIN`) can update/delete it; any authenticated user can create/read
+  - Teams: any authenticated user can create a team and becomes its first member; only members can view its member list, add members, or list its projects
+  - Projects: only members of a project's team can create, update, or delete it. Moving a project to another team requires membership in both
+  - Tasks: only members of the project's team can create, read, update, or delete its tasks, and `GET /api/tasks` returns only tasks from the caller's teams
+  - Tasks with no project are accessible only to an `ADMIN`
 - Role changes take effect immediately
 
 **Frontend**
 - Login/signup with JWT persisted in `localStorage`
-- Project list with creation (admin-gated)
+- Team list: create a team, view its members, add members
+- Per-team project list with project creation
 - Per-project backlog view: create tasks with an assignee picker, view tasks, change status via a status dropdown
 - Automatic logout/redirect on a 401 from any API call
 
 **Data & testing**
 - Schema is owned by Flyway migrations (`src/main/resources/db/migration`)
 - Hibernate runs with `ddl-auto=validate` — it checks entities against the Flyway-built schema rather than generating it
-- Full test suite: unit tests (service layer), `@WebMvcTest` controller-slice tests, and a real integration test backed by Testcontainers — all self-contained, no manual DB setup required
-- CI runs the full suite on every push/PR via GitHub Actions
+- 69 automated tests, all self-contained with no manual DB setup:
+  - 34 service-layer unit tests
+  - 34 `@WebMvcTest` controller-slice tests
+  - 1 Testcontainers integration test that boots the full app against a real MySQL and runs the Flyway migrations
+- GitHub Actions runs the full suite on every pull request to `main` and every push to `main` or `deployment`; Render deploys only after the checks pass
 
 ## Running locally
 
@@ -94,10 +103,12 @@ This builds the app image, starts MySQL, creates a scoped `ticketing_app` DB use
 ## Running tests
 
 ```
-./mvnw test
+JWT_SECRET=$(openssl rand -base64 32) ./mvnw test
 ```
-No local MySQL or env vars required — the integration test spins up its own MySQL via Testcontainers, and Flyway builds its schema from the same migrations used in step 1 above.
+Requires Docker to be running and a `JWT_SECRET` environment variable, but no local MySQL — the integration test spins up its own MySQL via Testcontainers, and Flyway builds its schema from the same migrations used in step 1 above.
 
 ## Roadmap
 
-- Team/workspace scoping — currently every authenticated user can see every project; adding team membership so projects are scoped to a team is the next planned feature
+- Apply the team membership check to `GET /api/projects` and `GET /api/projects/{id}`, which currently return projects to any authenticated user
+- Restrict `/api/users` write endpoints to the account owner or an `ADMIN`
+- Add tests for the team endpoints
