@@ -2,12 +2,14 @@
 
 A full-stack project/task tracking app (Spring Boot backend + React frontend) built while learning Java, Spring Boot, MySQL, DBeaver, and Docker — supports teams, team-scoped projects, a per-project backlog of tasks, assignees, a status workflow, and JWT auth.
 
+![Team Backlog demo: opening a project, adding and assigning tasks, and updating their status](docs/demo.gif)
+
 ## Live
 
 - App: https://team-backlog.vercel.app
 - API docs (Swagger UI): https://jira-clone-spring-boot.onrender.com/swagger-ui/index.html
 
-The backend runs on Render's free tier, which spins down after ~15 minutes of inactivity. The first request after that can take up to a minute to wake back up.
+> **Note:** The live demo's backend runs on Render's free tier and sleeps after about 15 minutes of inactivity. The first request can take a minute or two. If the demo is unavailable, you can run the full app locally with Docker Compose using the steps below.
 
 ## Stack
 
